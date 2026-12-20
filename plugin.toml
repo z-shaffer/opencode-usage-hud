@@ -8,3 +8,4 @@ description = "Live OpenCode Go usage limits (5-hour, weekly, monthly) at the bo
 authors = ["z-shaffer"]
 homepage = "https://github.com/z-shaffer/opencode-usage-hud"
 license = "MIT"
+capabilities = ["network"]

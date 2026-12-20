@@ -6,7 +6,7 @@ A compact, live usage limits card anchored at the bottom of the OpenCode Desktop
 - **Weekly**
 - **Monthly**
 
-Each row shows percent used, a themed progress bar, and a reset countdown such as “Resets in 23h 29m” or “Resets in 21d 21h”. The card follows the active light/dark theme, uses the app's semantic color tokens, and stays hidden when the active workspace is not signed in to OpenCode Console or has no Go limits to show.
+Each row shows percent used, a themed progress bar, and a reset countdown such as “Resets in 23h 29m” or “Resets in 21d 21h”. The card follows the active light/dark theme, uses the app's semantic color tokens, and stays hidden when neither OpenCode Console nor an active OpenCode Go credential provides Go limits to show.
 
 ## OpenCode Desktop support
 
@@ -36,20 +36,20 @@ You can also load it directly without copying:
 - **Placement:** rendered in the bottom-left corner at the bottom of the sidebar (`sidebar.footer`).
 - **Live updates:** polls every 25 seconds and refreshes on server reconnect, session routing changes, credential/integration updates, completed executions, and window focus. The countdown ticks at each minute boundary even between polls.
 - **Resilient:** transient network/HTTP errors keep the last known values on screen and mark the status dot amber. A signed-out response hides the card.
-- **Workspace scoped:** asks the server for limits for the active workspace directory (`/api/experimental/usage/limits?location[directory]=...`).
+- **Workspace scoped:** asks the server for limits for the active workspace directory (`/api/experimental/usage/limits?location[directory]=...`). If that endpoint has no Go meters (for example, Desktop is not signed in to OpenCode Console), the card falls back to the active OpenCode Go API key's usage.
 - **Command:** `Usage limits: Refresh` (slash `/usage-refresh`) reloads the limits immediately.
 - **Open usage page:** when the server provides a workspace usage URL, a small button in the card header opens it in the system browser.
 
-## Data source (local OpenCode server, read-only)
-
-The plugin only reads:
+## Data sources (read-only)
 
 - `GET /api/experimental/usage/limits?location%5Bdirectory%5D=<encoded workspace directory>` — workspace info and the `go.rolling`, `go.weekly`, `go.monthly` meters (`percent`, `limited`, `resetsAt`).
+- `GET /api/credential` — read only to find the active `opencode-go` API key when the limits endpoint has no Go meters.
+- `GET https://opencode.ai/zen/go/v1/usage` — fetches the Go meters with that key when needed.
 
 ## Privacy
 
-- No writes, no external network calls, no privileged capabilities.
-- Reads usage from your local OpenCode server and renders it inside the desktop app.
+- No writes to your server or account. The `network` capability is declared in `plugin.toml` solely for the fallback Go usage request.
+- The API key is read from the local OpenCode server in memory, sent only to `opencode.ai`, and never stored or logged by the plugin.
 - “Open usage page” only opens the `usageURL` reported by the server for the signed-in workspace.
 
 ## Development notes

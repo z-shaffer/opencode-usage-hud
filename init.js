@@ -13,6 +13,8 @@ const data = require("./lib/data");
 const viewsModule = require("./lib/views");
 
 const LIMITS_PATH = "/api/experimental/usage/limits";
+const CREDENTIALS_PATH = "/api/credential";
+const GO_USAGE_URL = "https://opencode.ai/zen/go/v1/usage";
 const LIMITS_TTL = 25000;
 const LIMITS_POLL_SECONDS = 25;
 const MIN_GAP = 600;
@@ -26,6 +28,13 @@ module.exports = plugin.defineWindow((ctx) => {
     const Theme = ctx.GetService("Theme");
     const System = ctx.GetService("System");
     const I18n = ctx.GetService("I18n");
+
+    let Http = null;
+    try {
+        Http = ctx.GetService("Http");
+    } catch (_err) {
+        Http = null;
+    }
 
     let Composer = null;
     let App = null;
@@ -124,6 +133,159 @@ module.exports = plugin.defineWindow((ctx) => {
     // Server reads
     // ---------------------------------------------------------------------
 
+    function responseJson(res) {
+        if (!res) return null;
+        if (res.json !== undefined) return res.json;
+        if (typeof res.text === "string" && res.text.length > 0) {
+            try {
+                return JSON.parse(res.text);
+            } catch (_err) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    async function fetchServerJson(path) {
+        try {
+            const res = await Server.RequestAsync("GET", path, null, {
+                timeout: REQUEST_TIMEOUT_SECONDS,
+            });
+            if (!res) {
+                return { ok: false, json: null, status: 0, unreachable: true, error: "request failed" };
+            }
+            if (res.ok) {
+                return {
+                    ok: true,
+                    json: responseJson(res),
+                    status: res.status || 200,
+                    unreachable: false,
+                    error: null,
+                };
+            }
+            const status = res.status || 0;
+            return {
+                ok: false,
+                json: responseJson(res),
+                status: status,
+                unreachable: status === 0,
+                error: res.error ? String(res.error) : "HTTP " + status,
+            };
+        } catch (err) {
+            return { ok: false, json: null, status: 0, unreachable: true, error: String(err) };
+        }
+    }
+
+    // Desktop's limits endpoint only reports Go usage for a workspace connected
+    // to OpenCode Console. When the workspace is signed out there but has an
+    // active OpenCode Go credential, read the same Go usage endpoint directly
+    // with that key so the card still works for API-key users.
+    async function fetchDirectGoLimits() {
+        const cred = await fetchServerJson(CREDENTIALS_PATH);
+        if (!cred.ok) {
+            return { ok: false, limits: null, signedOut: false, unreachable: cred.unreachable, error: cred.error };
+        }
+        const key = data.activeGoKey(cred.json);
+        if (!key) {
+            return { ok: true, limits: null, signedOut: true, unreachable: false, error: null };
+        }
+        if (!Http) {
+            return {
+                ok: false,
+                limits: null,
+                signedOut: false,
+                unreachable: false,
+                error: "network capability unavailable",
+            };
+        }
+        let res = null;
+        let requestError = null;
+        try {
+            res = await Http.FetchAsync({
+                url: GO_USAGE_URL,
+                method: "GET",
+                headers: {
+                    Authorization: "Bearer " + key,
+                    Accept: "application/json",
+                },
+                timeout: REQUEST_TIMEOUT_SECONDS,
+            });
+        } catch (err) {
+            requestError = err;
+        }
+        if (!res) {
+            return {
+                ok: false,
+                limits: null,
+                signedOut: false,
+                unreachable: true,
+                error: String(requestError || "request failed"),
+            };
+        }
+        if (res.status === 403) {
+            return { ok: true, limits: null, signedOut: true, unreachable: false, error: null };
+        }
+        if (res.ok) {
+            const parsed = data.parseDirectGoUsage(responseJson(res));
+            if (parsed) {
+                return { ok: true, limits: parsed, signedOut: false, unreachable: false, error: null };
+            }
+            return {
+                ok: false,
+                limits: null,
+                signedOut: false,
+                unreachable: false,
+                error: "unexpected usage response",
+            };
+        }
+        const status = res.status || 0;
+        return {
+            ok: false,
+            limits: null,
+            signedOut: false,
+            unreachable: status === 0,
+            error: res.error ? String(res.error) : "HTTP " + status,
+        };
+    }
+
+    async function loadLimits(path) {
+        const primary = await fetchServerJson(path);
+        if (!primary.ok) {
+            return {
+                ok: false,
+                limits: null,
+                signedOut: false,
+                unreachable: primary.unreachable,
+                error: primary.error,
+            };
+        }
+        let primaryLimits = null;
+        if (!data.isSignedOut(primary.json)) {
+            const parsed = data.parseLimits(primary.json);
+            if (parsed && data.hasLimits(parsed)) {
+                return { ok: true, limits: parsed, signedOut: false, unreachable: false, error: null };
+            }
+            primaryLimits = parsed;
+        }
+        const fallback = await fetchDirectGoLimits();
+        if (fallback.ok && fallback.limits) {
+            if (primaryLimits && primaryLimits.workspace) {
+                fallback.limits.workspace = primaryLimits.workspace;
+            }
+            return fallback;
+        }
+        if (fallback.ok && fallback.signedOut) {
+            return { ok: true, limits: null, signedOut: true, unreachable: false, error: null };
+        }
+        return {
+            ok: false,
+            limits: null,
+            signedOut: false,
+            unreachable: fallback.unreachable,
+            error: fallback.error,
+        };
+    }
+
     function runFetch(entry, path, onResult) {
         entry.loading = true;
         entry.startedAt = nowMs();
@@ -131,53 +293,33 @@ module.exports = plugin.defineWindow((ctx) => {
         entry.seq = mySeq;
         const spawn = () => {
             task.spawn(async () => {
-                let shouldBump = false;
+                let result;
                 try {
-                    let res = null;
-                    let requestError = null;
-                    try {
-                        res = await Server.RequestAsync("GET", path, null, { timeout: REQUEST_TIMEOUT_SECONDS });
-                    } catch (err) {
-                        requestError = err;
-                    }
-                    if (disposed || entry.seq !== mySeq) return;
-                    entry.loading = false;
-                    entry.at = nowMs();
-                    let out;
-                    if (!res) {
-                        netError = true;
-                        out = { ok: false, json: null, error: String(requestError || "request failed") };
-                    } else if (res.ok) {
-                        netError = false;
-                        out = { ok: true, json: res.json, error: null };
-                    } else {
-                        const status = res.status || 0;
-                        if (status === 0) netError = true;
-                        out = {
-                            ok: false,
-                            json: res.json || null,
-                            error: res.error ? String(res.error) : "HTTP " + status,
-                        };
-                    }
-                    onResult(out);
-                    shouldBump = true;
+                    result = await loadLimits(path);
                 } catch (err) {
-                    if (!disposed && entry.seq === mySeq) {
-                        entry.loading = false;
-                        entry.at = nowMs();
-                        entry.error = true;
-                        shouldBump = true;
-                    }
+                    result = {
+                        ok: false,
+                        limits: null,
+                        signedOut: false,
+                        unreachable: true,
+                        error: String(err),
+                    };
+                }
+                if (disposed || entry.seq !== mySeq) return;
+                entry.loading = false;
+                entry.at = nowMs();
+                netError = result.unreachable === true;
+                try {
+                    onResult(result);
+                } catch (err) {
                     console.warn("usage-limits: " + String(err));
                 }
-                if (shouldBump) {
-                    try {
-                        scheduleCountdown();
-                    } catch (_err) {
-                        // The countdown is a nicety; never break the update.
-                    }
-                    bump();
+                try {
+                    scheduleCountdown();
+                } catch (_err) {
+                    // The countdown is a nicety; never break the update.
                 }
+                bump();
             });
         };
         try {
@@ -218,19 +360,12 @@ module.exports = plugin.defineWindow((ctx) => {
         const entry = limitsEntry;
         runFetch(entry, limitsPath(directory), (out) => {
             if (out.ok) {
-                if (data.isSignedOut(out.json)) {
+                if (out.signedOut || !out.limits) {
                     entry.data = null;
                     entry.error = false;
                 } else {
-                    const parsed = data.parseLimits(out.json);
-                    if (parsed) {
-                        entry.data = parsed;
-                        entry.error = false;
-                    } else {
-                        // Unexpected shape: treat as a transient failure and keep
-                        // the last good values rather than blanking the card.
-                        entry.error = true;
-                    }
+                    entry.data = out.limits;
+                    entry.error = false;
                 }
             } else {
                 // Network/HTTP failure: keep the last good values on screen.
