@@ -435,9 +435,11 @@ module.exports = plugin.defineWindow((ctx) => {
             let waitMs;
             if (diff > 60000) {
                 const rem = diff % 60000;
-                waitMs = rem === 0 ? 60000 : rem + 1;
+                // Fire 1.5s past the minute boundary so timer jitter/throttling
+                // doesn't render the stale minute and then immediately correct it.
+                waitMs = rem === 0 ? 60000 : rem + 1500;
             } else {
-                waitMs = diff + 1;
+                waitMs = diff + 1000;
             }
             const due = now + waitMs;
             if (earliest === null || due < earliest) earliest = due;
