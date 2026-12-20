@@ -1,47 +1,10 @@
 #:schema ../plugin.schema.json
 id = "usage-hud"
-name = "Usage HUD"
-version = "1.0.0"
+name = "Usage limits"
+version = "2.0.0"
 contract = "1.22"
 entry = "init.js"
-description = "Live session cost, token, context window, plan limit and usage trend HUD for OpenCode Desktop"
+description = "Live OpenCode Go usage limits (5-hour, weekly, monthly) at the bottom of the sidebar"
 authors = ["z-shaffer"]
 homepage = "https://github.com/z-shaffer/opencode-usage-hud"
 license = "MIT"
-
-[[stores]]
-name = "show-composer-pill"
-scope = "global"
-
-[[stores]]
-name = "show-message-footer"
-scope = "global"
-
-[[stores]]
-name = "show-titlebar-item"
-scope = "global"
-
-[[stores]]
-name = "stats-range"
-scope = "global"
-
-[[settings_search]]
-id = "show-composer-pill"
-page = "plugins"
-title = "Usage HUD: Show composer pill"
-description = "Compact live readout of session cost, context tokens and window usage above the composer"
-keywords = "usage hud tokens cost context pill composer"
-
-[[settings_search]]
-id = "show-message-footer"
-page = "plugins"
-title = "Usage HUD: Show per-turn usage under replies"
-description = "Token and cost summary for each assistant turn"
-keywords = "usage hud tokens cost turn footer message"
-
-[[settings_search]]
-id = "show-titlebar-item"
-page = "plugins"
-title = "Usage HUD: Show title bar readout"
-description = "Live session cost and context percentage at the end of the title bar"
-keywords = "usage hud tokens cost context titlebar"

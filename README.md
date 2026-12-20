@@ -1,30 +1,25 @@
-# Usage HUD (OpenCode Desktop plugin)
+# Usage limits (OpenCode Desktop plugin)
 
-A polished OpenCode Desktop **V2 GUI plugin** that shows live OpenCode usage while you code.
+A compact, live usage limits card anchored at the bottom of the OpenCode Desktop sidebar. It shows your OpenCode Go allowance windows at a glance:
 
-It adds a session-aware usage dashboard (panel), a compact composer pill, a titlebar readout, and per-turn usage in assistant message footers. Data is pulled live from the local OpenCode server and refreshed on session/usage events.
+- **5-hour window**
+- **Weekly**
+- **Monthly**
 
-## What it shows
-
-- **Session cost** (USD) and **cumulative tokens** (input/output/reasoning/cache read/cache write)
-- **Context window** usage (measured tokens vs model limit, % used, auto-compaction trigger, compaction count)
-- **Latest step** token breakdown and cache-hit rate
-- **Context composition** (stacked bucket breakdown + largest context items)
-- **Plan limits** (OpenCode Go rolling/weekly/monthly meters and budgets, when available)
-- **Usage trends** (7/14/30 day steps/cost/tokens/sessions + top models) from session stats
-- Live/offline status, manual refresh, and one-click “copy usage summary”
+Each row shows percent used, a themed progress bar, and a reset countdown such as “Resets in 23h 29m” or “Resets in 21d 21h”. The card follows the active light/dark theme, uses the app's semantic color tokens, and stays hidden when the active workspace is not signed in to OpenCode Console or has no Go limits to show.
 
 ## OpenCode Desktop support
 
 - Plugin contract: **1.22** (OpenCode Desktop V2 GUI plugin API)
+- Uses the `sidebar.footer` slot (since 1.21)
 - Verified to load on OpenCode Desktop **v2.6.5** via `--plugin-dir`
 
 ## Install (local plugin folder)
 
-1. Copy this folder to your OpenCode desktop plugins directory as `usage-hud`:
+1. Copy this folder to your OpenCode desktop plugins directory as `usage-limits` (or keep the existing `usage-hud` folder name):
 
    - Windows: `%APPDATA%\rune-opencode.stable\plugins\usage-hud\`
-   - (The folder should contain `plugin.toml` and `init.js`.)
+   - The folder should contain `plugin.toml` and `init.js`.
 
 2. Restart OpenCode Desktop.
 
@@ -36,35 +31,33 @@ You can also load it directly without copying:
 & "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-desktop.exe" --plugin-dir "C:\path\to\opencode-usage-hud"
 ```
 
-## Usage
+## Behavior
 
-- **Panel:** open the “Usage HUD” panel (or use the command palette / keybind).
-- **Command:** `Usage HUD: Toggle dashboard` (default bind `mod+shift+u`, slash `/usage-hud`).
-- **Command:** `Usage HUD: Refresh usage data` (slash `/usage-refresh`).
-- **Settings (Plugins):** toggle the composer pill, per-turn footer, and titlebar readout.
+- **Placement:** rendered in the bottom-left corner at the bottom of the sidebar (`sidebar.footer`).
+- **Live updates:** polls every 25 seconds and refreshes on server reconnect, session routing changes, credential/integration updates, completed executions, and window focus. The countdown ticks at each minute boundary even between polls.
+- **Resilient:** transient network/HTTP errors keep the last known values on screen and mark the status dot amber. A signed-out response hides the card.
+- **Workspace scoped:** asks the server for limits for the active workspace directory (`/api/experimental/usage/limits?location[directory]=...`).
+- **Command:** `Usage limits: Refresh` (slash `/usage-refresh`) reloads the limits immediately.
+- **Open usage page:** when the server provides a workspace usage URL, a small button in the card header opens it in the system browser.
 
-## Data sources (local OpenCode server, read-only)
+## Data source (local OpenCode server, read-only)
 
-The plugin reads (GET only) from the server the desktop is connected to:
+The plugin only reads:
 
-- `/api/session/{id}` (session detail: cost/tokens/model)
-- `/api/experimental/session/{id}/context/usage` (measured context window/buckets/steps)
-- `/api/experimental/usage/limits` (Go limits/budgets)
-- `/api/experimental/session/stats?from=&to=` (usage trends)
-
-It also listens to server events like `session.usage.updated`, `session.idle`, and `session.compaction.ended` to refresh live.
+- `GET /api/experimental/usage/limits?location%5Bdirectory%5D=<encoded workspace directory>` — workspace info and the `go.rolling`, `go.weekly`, `go.monthly` meters (`percent`, `limited`, `resetsAt`).
 
 ## Privacy
 
 - No writes, no external network calls, no privileged capabilities.
 - Reads usage from your local OpenCode server and renders it inside the desktop app.
-- “Open usage page” only opens the workspace usage URL reported by the server (when present).
+- “Open usage page” only opens the `usageURL` reported by the server for the signed-in workspace.
 
 ## Development notes
 
 - Plain CommonJS JavaScript (`init.js` + `lib/*.js`), no build step.
-- UI uses OpenCode semantic theme tokens (`ui.*`) so it matches light/dark themes.
-- Custom icons live in `icons/` and are referenced by name (e.g. `hud`, `coin`, `tokens`).
+- `lib/data.js` normalizes the limits payload; `lib/format.js` handles percent/countdown notation; `lib/views.js` builds the card with `ui.*` nodes.
+- Uses OpenCode semantic theme tokens so it matches light and dark themes, with a breathing live dot, animated metric digits, and limit-state color/label feedback.
+- Custom icon lives in `icons/limits.svg`.
 
 ## License
 
