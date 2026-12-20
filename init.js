@@ -333,6 +333,27 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
+    // The Go endpoint can recompute a window's `resetsAt` a second or two ahead
+    // on every poll (rolling window). Without hysteresis the countdown would
+    // flip between e.g. "5h 0m" and "4h 59m" each refresh. Ignore small drift;
+    // only accept a new timestamp when the window actually rolled over.
+    const RESET_DRIFT_MS = 90000;
+
+    function stabilizeLimits(next, prev) {
+        if (!next || !next.go || !prev || !prev.go) return next;
+        const keys = ["rolling", "weekly", "monthly"];
+        for (let i = 0; i < keys.length; i++) {
+            const meter = next.go[keys[i]];
+            const old = prev.go[keys[i]];
+            if (!meter || !old) continue;
+            if (!(meter.resetsAt > 0) || !(old.resetsAt > 0)) continue;
+            if (Math.abs(meter.resetsAt - old.resetsAt) < RESET_DRIFT_MS) {
+                meter.resetsAt = old.resetsAt;
+            }
+        }
+        return next;
+    }
+
     function ensureLimits(force, explicitDirectory) {
         if (disposed) return;
         const directory = currentDirectory(explicitDirectory);
@@ -364,7 +385,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     entry.data = null;
                     entry.error = false;
                 } else {
-                    entry.data = out.limits;
+                    entry.data = stabilizeLimits(out.limits, entry.data);
                     entry.error = false;
                 }
             } else {
