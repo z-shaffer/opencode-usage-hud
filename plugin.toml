@@ -1,7 +1,7 @@
 #:schema ../plugin.schema.json
 id = "usage-hud"
 name = "Usage limits"
-version = "2.1.0"
+version = "2.1.1"
 contract = "1.22"
 entry = "init.js"
 description = "Live OpenCode Go usage limits (5-hour, weekly, monthly) at the bottom of the sidebar"
