@@ -6,7 +6,7 @@ A compact, live usage limits card anchored at the bottom of the OpenCode Desktop
 - **Weekly**
 - **Monthly**
 
-Each row shows percent used, a themed progress bar, and a reset countdown such as “Resets in 23h 29m” or “Resets in 21d 21h”. The card follows the active light/dark theme, uses the app's semantic color tokens, and stays hidden when neither OpenCode Console nor an active OpenCode Go credential provides Go limits to show.
+Each meter shows its label and percent used, a themed progress bar, and a reset countdown on its own full-width line such as “Resets in 23h 29m” or “Resets in 21d 21h”. When a limit is reached, a tinted full-width callout shows “Limit reached” and the countdown; both lines wrap onto more lines in a narrow sidebar instead of being cut off with an ellipsis. The card follows the active light/dark theme, uses the app's semantic color tokens, and stays hidden when neither OpenCode Console nor an active OpenCode Go credential provides Go limits to show.
 
 ## OpenCode Desktop support
 
@@ -35,6 +35,7 @@ You can also load it directly without copying:
 
 - **Placement:** rendered in the bottom-left corner at the bottom of the sidebar (`sidebar.footer`).
 - **Live updates:** polls every 25 seconds and refreshes on server reconnect, session routing changes, credential/integration updates, completed executions, and window focus. The countdown ticks at each minute boundary even between polls.
+- **Narrow panels:** the reset countdown lives on its own line under the bar (not inline beside the label), and the limit callout wraps rather than truncating, so the time until a limit clears stays readable at narrow sidebar widths.
 - **Resilient:** transient network/HTTP errors keep the last known values on screen and mark the status dot amber. A signed-out response hides the card.
 - **Workspace scoped:** asks the server for limits for the active workspace directory (`/api/experimental/usage/limits?location[directory]=...`). If that endpoint has no Go meters (for example, Desktop is not signed in to OpenCode Console), the card falls back to the active OpenCode Go API key's usage.
 - **Command:** `Usage limits: Refresh` (slash `/usage-refresh`) reloads the limits immediately.
